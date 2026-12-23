@@ -57,20 +57,6 @@ jobs:
       - name: Sign packages
         run: rpm --addsign /tmp/in/*.rpm
 
-      # Transition period: a new Fedora tree gets the earlier RPMs of its dist tag from the root tree.
-      # Remove this step at the end of the transition.
-      - name: Fill new Fedora trees from root tree
-        run: |
-          for rpm in /tmp/in/*.fc[0-9]*.noarch.rpm; do
-            release=$(rpm -qp --qf '%{RELEASE}' "$rpm")
-            dist=${release##*.}
-            tree="fedora/${dist#fc}"
-            if [ ! -d "$tree" ] && ls packages/*."$dist".noarch.rpm > /dev/null 2>&1; then
-              mkdir -p "$tree"
-              cp packages/*."$dist".noarch.rpm "$tree/"
-            fi
-          done
-
       - name: Add packages to their trees
         run: |
           : > /tmp/trees
@@ -91,16 +77,9 @@ jobs:
             gpg --batch --yes --detach-sign --armor "$tree/repodata/repomd.xml"
           done
 
-      # Transition period: the root tree serves the old smfc.repo files with the newest Fedora RPM.
-      # Remove this step at the end of the transition, and delete packages/ and repodata/ from gh-pages.
-      - name: Update root tree for old smfc.repo files
-        run: |
-          newest=$(ls /tmp/in/*.fc[0-9]*.noarch.rpm | sort -V | tail -n 1)
-          mkdir -p packages
-          cp "$newest" packages/
-          ls packages/*.rpm > /tmp/root-pkglist
-          createrepo_c --update --pkglist /tmp/root-pkglist .
-          gpg --batch --yes --detach-sign --armor repodata/repomd.xml
+      # Each distribution has its own tree, a tree in the root is not supported.
+      - name: Remove the old root tree
+        run: rm -rf packages repodata
 
       - name: Commit and push gh-pages
         run: |
